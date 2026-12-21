@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="48%" r="58%">
+      <stop offset="0%" stop-color="#D7F7E5" />
+      <stop offset="65%" stop-color="#F7F3E3" />
+      <stop offset="100%" stop-color="#EFE7D1" />
+    </radialGradient>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#15803D" />
+      <stop offset="100%" stop-color="#0B4F39" />
+    </linearGradient>
+    <linearGradient id="kasavuGold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C8922A" />
+      <stop offset="50%" stop-color="#E8C76A" />
+      <stop offset="100%" stop-color="#B9801F" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#bgGlow)" />
+  <rect x="4" y="4" width="120" height="120" rx="26" stroke="url(#kasavuGold)" stroke-width="3" />
+  <line x1="64" y1="18" x2="64" y2="31" stroke="url(#kasavuGold)" stroke-width="4" stroke-linecap="round" />
+  <circle cx="64" cy="16" r="6" fill="#6EE7B7" stroke="#0B6E4F" stroke-width="2.5" />
+  <rect x="16" y="47" width="11" height="28" rx="5.5" fill="url(#emeraldGrad)" stroke="#D4AF37" stroke-width="2" />
+  <rect x="101" y="47" width="11" height="28" rx="5.5" fill="url(#emeraldGrad)" stroke="#D4AF37" stroke-width="2" />
+  <rect x="27" y="30" width="74" height="60" rx="28" fill="#FAF4E6" stroke="#DFC484" stroke-width="3" />
+  <rect x="36" y="40" width="56" height="40" rx="18" fill="#214038" stroke="#0B6E4F" stroke-width="2" />
+  <circle cx="52" cy="58" r="7" fill="#FFFFFF" />
+  <circle cx="52.6" cy="58.6" r="4.3" fill="#182C26" />
+  <circle cx="54.2" cy="56.2" r="1.8" fill="#FFFFFF" />
+  <circle cx="76" cy="58" r="7" fill="#FFFFFF" />
+  <circle cx="76.6" cy="58.6" r="4.3" fill="#182C26" />
+  <circle cx="78.2" cy="56.2" r="1.8" fill="#FFFFFF" />
+  <path d="M56 70.5C59.5 74.5 68.5 74.5 72 70.5" stroke="#D1FAE5" stroke-width="4" stroke-linecap="round" />
+  <path d="M40 96C48 91 80 91 88 96L93 114H35L40 96Z" fill="#FAF4E6" stroke="url(#kasavuGold)" stroke-width="3" />
+  <path d="M44 112L78 94" stroke="url(#kasavuGold)" stroke-width="5.5" stroke-linecap="round" />
+</svg>

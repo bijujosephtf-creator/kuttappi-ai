@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, -apple-system, sans-serif;
+    --kerala-ivory: #faf8f2;
+    --kerala-emerald: #0b6e4f;
+    --kerala-kasavu: #c8922a;
+    --kerala-ink: #0a2a22;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+    background-color: #faf8f2;
+    color: #0a2a22;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Signature Kerala Kasavu hairline stripe */
+.kasavu-border-top {
+  background: linear-gradient(
+    90deg,
+    #0b6e4f 0%,
+    #15803d 28%,
+    #d4af37 50%,
+    #15803d 72%,
+    #0b6e4f 100%
+  );
+}
+
+@keyframes voiceWave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes mascotFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-voice-wave {
+  animation: voiceWave 0.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: center;
+}
+
+.animate-mascot-float {
+  animation: mascotFloat 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-voice-wave,
+  .animate-mascot-float {
+    animation: none;
+  }
+}

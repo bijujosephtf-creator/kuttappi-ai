@@ -1,0 +1,532 @@
+{
+  "entities": {
+    "MonetizationConfig": {
+      "title": "Monetization Configuration",
+      "description": "Admin-managed pricing, membership benefits, payment gateway test/live toggle, and referral reward parameters.",
+      "type": "object",
+      "properties": {
+        "paymentMode": {
+          "type": "string",
+          "enum": ["test", "live"],
+          "description": "Current payment mode. Remains test until admin configures gateway credentials and enables live payments."
+        },
+        "paymentsEnabled": {
+          "type": "boolean",
+          "description": "Master switch for paid subscriptions. Disabled by default until administrator approval."
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR"],
+          "description": "Currency code for Indian Rupee pricing."
+        },
+        "monthlyPriceInr": {
+          "type": "number",
+          "description": "Monthly Premium membership price in INR."
+        },
+        "yearlyPriceInr": {
+          "type": "number",
+          "description": "Yearly Premium membership price in INR."
+        },
+        "freeDailyVoiceLimit": {
+          "type": "number",
+          "description": "Configurable daily voice conversation turn allowance for Free members."
+        },
+        "premiumDailyVoiceLimit": {
+          "type": "number",
+          "description": "Configurable daily voice conversation turn allowance for Premium members."
+        },
+        "freeBenefits": {
+          "type": "array",
+          "description": "List of up to 10 Free plan benefits displayed on the Premium Upgrade page."
+        },
+        "premiumBenefits": {
+          "type": "array",
+          "description": "List of up to 10 Premium plan benefits displayed on the Premium Upgrade page."
+        },
+        "referralProgramEnabled": {
+          "type": "boolean",
+          "description": "Master switch for referral rewards and withdrawals. Disabled until admin activates it."
+        },
+        "referralRewardMonthlyInr": {
+          "type": "number",
+          "description": "Reward credited to referrer when a referred user completes their first paid Monthly Premium subscription."
+        },
+        "referralRewardYearlyInr": {
+          "type": "number",
+          "description": "Reward credited to referrer when a referred user completes their first paid Yearly Premium subscription."
+        },
+        "minWithdrawalInr": {
+          "type": "number",
+          "description": "Minimum available reward balance required to request a payout."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest admin configuration update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the administrator who last updated configuration."
+        }
+      },
+      "required": [
+        "paymentMode",
+        "paymentsEnabled",
+        "currency",
+        "monthlyPriceInr",
+        "yearlyPriceInr",
+        "freeDailyVoiceLimit",
+        "premiumDailyVoiceLimit",
+        "freeBenefits",
+        "premiumBenefits",
+        "referralProgramEnabled",
+        "referralRewardMonthlyInr",
+        "referralRewardYearlyInr",
+        "minWithdrawalInr",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "UserAccount": {
+      "title": "User Account",
+      "description": "PII-protected user profile storing membership tier, referral identity, and reward ledger summary.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "referralCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{6,16}$"
+        },
+        "referredByCode": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "referredByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "premium"]
+        },
+        "billingCycle": {
+          "type": "string",
+          "enum": ["none", "monthly", "yearly"]
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["none", "active", "expired", "cancelled"]
+        },
+        "subscriptionStartedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "subscriptionRenewsAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "availableRewardBalanceInr": {
+          "type": "number"
+        },
+        "pendingRewardBalanceInr": {
+          "type": "number"
+        },
+        "totalEarnedInr": {
+          "type": "number"
+        },
+        "totalInvitations": {
+          "type": "number"
+        },
+        "successfulRegistrations": {
+          "type": "number"
+        },
+        "paidReferrals": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "role",
+        "referralCode",
+        "referredByCode",
+        "referredByUid",
+        "plan",
+        "billingCycle",
+        "subscriptionStatus",
+        "subscriptionStartedAt",
+        "subscriptionRenewsAt",
+        "availableRewardBalanceInr",
+        "pendingRewardBalanceInr",
+        "totalEarnedInr",
+        "totalInvitations",
+        "successfulRegistrations",
+        "paidReferrals",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralCodeLookup": {
+      "title": "Public Referral Code Lookup",
+      "description": "PII-free public lookup table mapping each unique referral code to its owner UID and first name for anti-fraud validation.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{6,16}$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerDisplayName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "ownerUid", "ownerDisplayName", "createdAt"]
+    },
+    "ReferralRecord": {
+      "title": "Referral Attribution Record",
+      "description": "Single-per-user referral tracking record keyed by referredUid to prevent duplicate referrals and self-referrals.",
+      "type": "object",
+      "properties": {
+        "referredUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referredName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "referrerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referralCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9]{6,16}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["registered", "qualified_paid", "rewarded", "rejected"]
+        },
+        "rewardAmountInr": {
+          "type": "number"
+        },
+        "paymentOrderId": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "referredUid",
+        "referredName",
+        "referrerUid",
+        "referralCode",
+        "status",
+        "rewardAmountInr",
+        "paymentOrderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentOrder": {
+      "title": "Subscription Payment Order",
+      "description": "Server-verified subscription order record supporting Indian UPI, cards, and netbanking in test or live mode.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "planCycle": {
+          "type": "string",
+          "enum": ["monthly", "yearly"]
+        },
+        "amountInr": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR"]
+        },
+        "gateway": {
+          "type": "string",
+          "enum": ["razorpay_test", "razorpay_live"]
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["upi", "card", "netbanking", "unselected"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["created", "awaiting_verification", "verified_paid", "failed", "cancelled"]
+        },
+        "gatewayOrderRef": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "gatewayPaymentRef": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "userId",
+        "userName",
+        "planCycle",
+        "amountInr",
+        "currency",
+        "gateway",
+        "paymentMethod",
+        "status",
+        "gatewayOrderRef",
+        "gatewayPaymentRef",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RewardTransaction": {
+      "title": "Reward Ledger Transaction",
+      "description": "Admin-controlled ledger entry tracking referral reward holds, credits, and completed payouts.",
+      "type": "object",
+      "properties": {
+        "txId": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "referral_pending",
+            "referral_credited",
+            "withdrawal_requested",
+            "withdrawal_paid",
+            "adjustment"
+          ]
+        },
+        "amountInr": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "completed", "rejected"]
+        },
+        "relatedReferralId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "txId",
+        "userId",
+        "type",
+        "amountInr",
+        "status",
+        "relatedReferralId",
+        "note",
+        "createdAt"
+      ]
+    },
+    "WithdrawalRequest": {
+      "title": "Reward Withdrawal Request",
+      "description": "User-submitted UPI payout request strictly validated against real available balance and reviewed by Admin.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "amountInr": {
+          "type": "number"
+        },
+        "upiId": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9._\\-]{2,64}@[a-zA-Z0-9]{2,32}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "paid", "rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestId",
+        "userId",
+        "userName",
+        "amountInr",
+        "upiId",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "Admin Allowlist Record",
+      "description": "Trusted collection of administrator UIDs.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/config/monetization": {
+      "schema": { "$ref": "#/entities/MonetizationConfig" },
+      "description": "Global admin-controlled membership pricing, benefits, payment mode, and referral reward configuration."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account documents containing membership status, referral identity, and reward ledger summary."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCodeLookup" },
+      "description": "PII-free public lookup table mapping unique referral codes to owner UIDs."
+    },
+    "/referrals/{referredUid}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "Anti-duplicate referral attribution records keyed by referred user UID."
+    },
+    "/paymentOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/PaymentOrder" },
+      "description": "Subscription payment orders created for Indian UPI/Card/Netbanking checkout and server verification."
+    },
+    "/rewardTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/RewardTransaction" },
+      "description": "Immutable reward and payout ledger entries."
+    },
+    "/withdrawalRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "User reward payout requests pending admin review."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator UIDs."
+    }
+  }
+}

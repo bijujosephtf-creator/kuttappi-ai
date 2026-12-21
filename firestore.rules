@@ -1,0 +1,514 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 1. Global Primitives & Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'bijujosephtf@gmail.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReferralCodeStr(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9]{6,16}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidBenefitList(listVal) {
+      return listVal is list &&
+        listVal.size() <= 10 &&
+        (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 140));
+    }
+
+    // 2. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidMonetizationConfig(data) {
+      return data.keys().hasAll([
+          'paymentMode', 'paymentsEnabled', 'currency',
+          'monthlyPriceInr', 'yearlyPriceInr',
+          'freeDailyVoiceLimit', 'premiumDailyVoiceLimit',
+          'freeBenefits', 'premiumBenefits',
+          'referralProgramEnabled', 'referralRewardMonthlyInr', 'referralRewardYearlyInr',
+          'minWithdrawalInr', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'paymentMode', 'paymentsEnabled', 'currency',
+          'monthlyPriceInr', 'yearlyPriceInr',
+          'freeDailyVoiceLimit', 'premiumDailyVoiceLimit',
+          'freeBenefits', 'premiumBenefits',
+          'referralProgramEnabled', 'referralRewardMonthlyInr', 'referralRewardYearlyInr',
+          'minWithdrawalInr', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.paymentMode in ['test', 'live'] &&
+        data.paymentsEnabled is bool &&
+        data.currency == 'INR' &&
+        data.monthlyPriceInr is number && data.monthlyPriceInr >= 1 && data.monthlyPriceInr <= 100000 &&
+        data.yearlyPriceInr is number && data.yearlyPriceInr >= 1 && data.yearlyPriceInr <= 1000000 &&
+        data.freeDailyVoiceLimit is number && data.freeDailyVoiceLimit >= 1 && data.freeDailyVoiceLimit <= 10000 &&
+        data.premiumDailyVoiceLimit is number && data.premiumDailyVoiceLimit >= 1 && data.premiumDailyVoiceLimit <= 100000 &&
+        isValidBenefitList(data.freeBenefits) &&
+        isValidBenefitList(data.premiumBenefits) &&
+        data.referralProgramEnabled is bool &&
+        data.referralRewardMonthlyInr is number && data.referralRewardMonthlyInr >= 0 && data.referralRewardMonthlyInr <= 50000 &&
+        data.referralRewardYearlyInr is number && data.referralRewardYearlyInr >= 0 && data.referralRewardYearlyInr <= 50000 &&
+        data.minWithdrawalInr is number && data.minWithdrawalInr >= 1 && data.minWithdrawalInr <= 100000 &&
+        data.updatedAt is timestamp &&
+        isValidId(data.updatedBy);
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL', 'role',
+          'referralCode', 'referredByCode', 'referredByUid',
+          'plan', 'billingCycle', 'subscriptionStatus',
+          'subscriptionStartedAt', 'subscriptionRenewsAt',
+          'availableRewardBalanceInr', 'pendingRewardBalanceInr', 'totalEarnedInr',
+          'totalInvitations', 'successfulRegistrations', 'paidReferrals',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'role',
+          'referralCode', 'referredByCode', 'referredByUid',
+          'plan', 'billingCycle', 'subscriptionStatus',
+          'subscriptionStartedAt', 'subscriptionRenewsAt',
+          'availableRewardBalanceInr', 'pendingRewardBalanceInr', 'totalEarnedInr',
+          'totalInvitations', 'successfulRegistrations', 'paidReferrals',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.photoURL is string && data.photoURL.size() <= 300 &&
+        data.role in ['user', 'admin'] &&
+        isValidReferralCodeStr(data.referralCode) &&
+        data.referredByCode is string && data.referredByCode.size() <= 16 &&
+        data.referredByUid is string && data.referredByUid.size() <= 128 &&
+        data.referredByUid != data.uid &&
+        data.referredByCode != data.referralCode &&
+        data.plan in ['free', 'premium'] &&
+        data.billingCycle in ['none', 'monthly', 'yearly'] &&
+        data.subscriptionStatus in ['none', 'active', 'expired', 'cancelled'] &&
+        data.subscriptionStartedAt is string && data.subscriptionStartedAt.size() <= 40 &&
+        data.subscriptionRenewsAt is string && data.subscriptionRenewsAt.size() <= 40 &&
+        data.availableRewardBalanceInr is number && data.availableRewardBalanceInr >= 0 && data.availableRewardBalanceInr <= 10000000 &&
+        data.pendingRewardBalanceInr is number && data.pendingRewardBalanceInr >= 0 && data.pendingRewardBalanceInr <= 10000000 &&
+        data.totalEarnedInr is number && data.totalEarnedInr >= 0 && data.totalEarnedInr <= 10000000 &&
+        data.totalInvitations is number && data.totalInvitations >= 0 && data.totalInvitations <= 1000000 &&
+        data.successfulRegistrations is number && data.successfulRegistrations >= 0 && data.successfulRegistrations <= 1000000 &&
+        data.paidReferrals is number && data.paidReferrals >= 0 && data.paidReferrals <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReferralCodeLookup(data, code) {
+      return data.keys().hasAll(['code', 'ownerUid', 'ownerDisplayName', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'ownerUid', 'ownerDisplayName', 'createdAt']) &&
+        data.code == code &&
+        isValidReferralCodeStr(data.code) &&
+        isValidId(data.ownerUid) &&
+        data.ownerDisplayName is string && data.ownerDisplayName.size() >= 1 && data.ownerDisplayName.size() <= 60 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidReferralRecord(data, referredUid) {
+      return data.keys().hasAll([
+          'referredUid', 'referredName', 'referrerUid', 'referralCode',
+          'status', 'rewardAmountInr', 'paymentOrderId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'referredUid', 'referredName', 'referrerUid', 'referralCode',
+          'status', 'rewardAmountInr', 'paymentOrderId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.referredUid == referredUid &&
+        isValidId(data.referredUid) &&
+        data.referredName is string && data.referredName.size() >= 1 && data.referredName.size() <= 80 &&
+        isValidId(data.referrerUid) &&
+        data.referrerUid != data.referredUid &&
+        isValidReferralCodeStr(data.referralCode) &&
+        data.status in ['registered', 'qualified_paid', 'rewarded', 'rejected'] &&
+        data.rewardAmountInr is number && data.rewardAmountInr >= 0 && data.rewardAmountInr <= 100000 &&
+        data.paymentOrderId is string && data.paymentOrderId.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentOrder(data, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'userId', 'userName', 'planCycle', 'amountInr', 'currency',
+          'gateway', 'paymentMethod', 'status', 'gatewayOrderRef', 'gatewayPaymentRef',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'userId', 'userName', 'planCycle', 'amountInr', 'currency',
+          'gateway', 'paymentMethod', 'status', 'gatewayOrderRef', 'gatewayPaymentRef',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.orderId == orderId &&
+        isValidId(data.orderId) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.planCycle in ['monthly', 'yearly'] &&
+        data.amountInr is number && data.amountInr >= 1 && data.amountInr <= 1000000 &&
+        data.currency == 'INR' &&
+        data.gateway in ['razorpay_test', 'razorpay_live'] &&
+        data.paymentMethod in ['upi', 'card', 'netbanking', 'unselected'] &&
+        data.status in ['created', 'awaiting_verification', 'verified_paid', 'failed', 'cancelled'] &&
+        data.gatewayOrderRef is string && data.gatewayOrderRef.size() <= 100 &&
+        data.gatewayPaymentRef is string && data.gatewayPaymentRef.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRewardTransaction(data, txId) {
+      return data.keys().hasAll([
+          'txId', 'userId', 'type', 'amountInr', 'status', 'relatedReferralId', 'note', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'txId', 'userId', 'type', 'amountInr', 'status', 'relatedReferralId', 'note', 'createdAt'
+        ]) &&
+        data.txId == txId &&
+        isValidId(data.txId) &&
+        isValidId(data.userId) &&
+        data.type in ['referral_pending', 'referral_credited', 'withdrawal_requested', 'withdrawal_paid', 'adjustment'] &&
+        data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 1000000 &&
+        data.status in ['pending', 'completed', 'rejected'] &&
+        data.relatedReferralId is string && data.relatedReferralId.size() <= 128 &&
+        data.note is string && data.note.size() >= 1 && data.note.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWithdrawalRequest(data, requestId) {
+      return data.keys().hasAll([
+          'requestId', 'userId', 'userName', 'amountInr', 'upiId', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'userId', 'userName', 'amountInr', 'upiId', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.requestId == requestId &&
+        isValidId(data.requestId) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+        data.amountInr is number && data.amountInr >= 1 && data.amountInr <= 1000000 &&
+        data.upiId is string && data.upiId.size() >= 5 && data.upiId.size() <= 100 &&
+        data.upiId.matches('^[a-zA-Z0-9._\\-]{2,64}@[a-zA-Z0-9]{2,32}$') &&
+        data.status in ['pending', 'approved', 'paid', 'rejected'] &&
+        data.adminNote is string && data.adminNote.size() <= 200 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        data.uid == adminUid &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    // 3. Collection Rules
+
+    // Startup connectivity check (read-only non-sensitive health path)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Global Monetization Configuration (readable for pricing page, writable ONLY by Admin)
+    match /config/monetization {
+      allow get: if true;
+      allow create, update: if isAdmin() &&
+        isValidMonetizationConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // Trusted Admin Allowlist
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isAdmin() &&
+        isValidAdminRecord(incoming(), adminUid) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(adminUid) && isAdmin() &&
+        isValidAdminRecord(incoming(), adminUid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // PII-Protected User Accounts
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().email == request.auth.token.email &&
+        incoming().plan == 'free' &&
+        incoming().billingCycle == 'none' &&
+        incoming().subscriptionStatus == 'none' &&
+        incoming().subscriptionStartedAt == '' &&
+        incoming().subscriptionRenewsAt == '' &&
+        incoming().availableRewardBalanceInr == 0 &&
+        incoming().pendingRewardBalanceInr == 0 &&
+        incoming().totalEarnedInr == 0 &&
+        incoming().totalInvitations == 0 &&
+        incoming().successfulRegistrations == 0 &&
+        incoming().paidReferrals == 0 &&
+        (incoming().role == 'user' || (incoming().role == 'admin' && isAdmin())) &&
+        (
+          (incoming().referredByCode == '' && incoming().referredByUid == '') ||
+          (
+            isValidReferralCodeStr(incoming().referredByCode) &&
+            exists(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode)) &&
+            get(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode)).data.ownerUid == incoming().referredByUid &&
+            incoming().referredByUid != request.auth.uid
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().referralCode == existing().referralCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Tier 1: Admin can manage plan, billing, reward balances, and counters
+          isAdmin() ||
+          // Tier 2 Action: Profile displayName/photoURL sync by owner
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          ) ||
+          // Tier 2 Action: Owner logs an invitation share (+1 strictly bounded)
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['totalInvitations', 'updatedAt']) &&
+            incoming().totalInvitations == existing().totalInvitations + 1
+          ) ||
+          // Tier 2 Action: Owner attaches a valid referral code ONCE if previously unset
+          (
+            isOwner(userId) &&
+            existing().referredByCode == '' &&
+            existing().referredByUid == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['referredByCode', 'referredByUid', 'updatedAt']) &&
+            isValidReferralCodeStr(incoming().referredByCode) &&
+            incoming().referredByUid != request.auth.uid &&
+            exists(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode)) &&
+            get(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode)).data.ownerUid == incoming().referredByUid
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // PII-Free Public Referral Code Lookup
+    match /referralCodes/{code} {
+      allow get: if isValidReferralCodeStr(code);
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidReferralCodeStr(code) &&
+        isValidReferralCodeLookup(incoming(), code) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidReferralCodeStr(code) && isAdmin();
+    }
+
+    // Anti-Duplicate, Anti-Self-Referral Tracking Records (Keyed by referredUid)
+    match /referrals/{referredUid} {
+      allow get: if isValidId(referredUid) && (
+        isAdmin() ||
+        isOwner(referredUid) ||
+        (isSignedIn() && existing().referrerUid == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.referrerUid == request.auth.uid ||
+        resource.data.referredUid == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(referredUid) &&
+        isOwner(referredUid) &&
+        isValidReferralRecord(incoming(), referredUid) &&
+        incoming().referrerUid != request.auth.uid &&
+        incoming().status == 'registered' &&
+        incoming().rewardAmountInr == 0 &&
+        incoming().paymentOrderId == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)) &&
+        get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.ownerUid == incoming().referrerUid;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(referredUid) &&
+        isValidReferralRecord(incoming(), referredUid) &&
+        incoming().referredUid == existing().referredUid &&
+        incoming().referrerUid == existing().referrerUid &&
+        incoming().referralCode == existing().referralCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        (
+          !(existing().status in ['rewarded', 'rejected']) ||
+          isAdmin()
+        );
+
+      allow delete: if false;
+    }
+
+    // Subscription Payment Orders (No client-side verified_paid fabrication)
+    match /paymentOrders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidPaymentOrder(incoming(), orderId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'created' &&
+        incoming().gatewayPaymentRef == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/config/monetization) &&
+            get(/databases/$(database)/documents/config/monetization).data.paymentsEnabled == true
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidPaymentOrder(incoming(), orderId) &&
+        incoming().orderId == existing().orderId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(existing().userId) &&
+            existing().status == 'created' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // Immutable Reward Ledger Transactions (Admin-only writes to block fake rewards)
+    match /rewardTransactions/{txId} {
+      allow get: if isValidId(txId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid
+      );
+
+      allow create: if isAdmin() &&
+        isValidId(txId) &&
+        isValidRewardTransaction(incoming(), txId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(txId) &&
+        isValidRewardTransaction(incoming(), txId) &&
+        incoming().txId == existing().txId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if false;
+    }
+
+    // Reward Withdrawal Requests (Gated by Real Available Balance & Active Referral Program)
+    match /withdrawalRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidWithdrawalRequest(incoming(), requestId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/config/monetization) &&
+        get(/databases/$(database)/documents/config/monetization).data.referralProgramEnabled == true &&
+        incoming().amountInr >= get(/databases/$(database)/documents/config/monetization).data.minWithdrawalInr &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        incoming().amountInr <= get(/databases/$(database)/documents/users/$(request.auth.uid)).data.availableRewardBalanceInr;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidWithdrawalRequest(incoming(), requestId) &&
+        incoming().requestId == existing().requestId &&
+        incoming().userId == existing().userId &&
+        incoming().amountInr == existing().amountInr &&
+        incoming().upiId == existing().upiId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow delete: if false;
+    }
+  }
+}

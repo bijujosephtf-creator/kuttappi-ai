@@ -1,0 +1,6 @@
+{
+  "name": "KUTTAPPI AI",
+  "description": "A friendly Malayalam-first AI voice assistant that automatically detects your language and replies aloud naturally.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
