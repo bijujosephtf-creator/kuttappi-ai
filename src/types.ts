@@ -18,6 +18,38 @@ export type HandsFreeStatus =
 
 export type HandsFreeEngine = 'live' | 'auto-vad';
 
+export interface LiveCoords {
+  lat: number;
+  lng: number;
+}
+
+export interface PlaceCitation {
+  name: string;
+  url: string;
+}
+
+export interface WebSourceCitation {
+  title: string;
+  url: string;
+}
+
+export interface LiveWeatherSnapshot {
+  locationLabel: string;
+  temperatureC: number | null;
+  apparentTemperatureC: number | null;
+  humidityPercent: number | null;
+  precipitationMm: number | null;
+  windSpeedKmh: number | null;
+  conditionEn: string;
+  conditionMl: string;
+  rainProbabilityPercent: number | null;
+  todayMaxC: number | null;
+  todayMinC: number | null;
+  observedAtIso: string;
+  sourceLabel: string;
+  usedGps?: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   role: MessageRole;
@@ -29,6 +61,11 @@ export interface ChatMessage {
   timestamp: string;
   audioUrl?: string;
   isError?: boolean;
+  places?: PlaceCitation[];
+  sources?: WebSourceCitation[];
+  weather?: LiveWeatherSnapshot | null;
+  needsLocationPermission?: boolean;
+  retryPrompt?: string;
 }
 
 export interface ChatHistoryTurn {
@@ -41,6 +78,10 @@ export interface ChatApiResponse {
   spokenText: string;
   detectedLanguage: string;
   languageCode: string;
+  places?: PlaceCitation[];
+  sources?: WebSourceCitation[];
+  weather?: LiveWeatherSnapshot | null;
+  needsLocationPermission?: boolean;
   usage?: DailyUsageStatus;
 }
 

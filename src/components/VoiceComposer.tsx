@@ -3,6 +3,7 @@ import {
   ArrowUp,
   Crown,
   Loader2,
+  MapPin,
   Mic,
   MicOff,
   Square,
@@ -17,11 +18,14 @@ interface VoiceComposerProps {
   audioLevel: number;
   isLimitReached?: boolean;
   monthlyPriceInr?: number;
+  hasLocation?: boolean;
+  isLocating?: boolean;
   onStartHandsFree: () => void;
   onToggleMute: () => void;
   onStopHandsFree: () => void;
   onSendText: (text: string) => void;
   onUserInteraction: () => void;
+  onToggleLocation?: () => void;
   onOpenPremium?: () => void;
 }
 
@@ -78,11 +82,14 @@ export function VoiceComposer({
   audioLevel,
   isLimitReached = false,
   monthlyPriceInr = 49,
+  hasLocation = false,
+  isLocating = false,
   onStartHandsFree,
   onToggleMute,
   onStopHandsFree,
   onSendText,
   onUserInteraction,
+  onToggleLocation,
   onOpenPremium,
 }: VoiceComposerProps) {
   const [text, setText] = useState('');
@@ -239,23 +246,37 @@ export function VoiceComposer({
             )}
           </div>
         ) : (
-          <div className="flex items-end gap-2">
-            <button
-              type="button"
-              onClick={onStartHandsFree}
-              disabled={isBusy}
-              className="h-12 sm:h-[52px] px-4 rounded-full bg-gradient-to-r from-[#15803D] to-[#0B6E4F] hover:from-[#166534] hover:to-[#085A40] active:scale-[0.97] disabled:from-[#95BBA6] disabled:to-[#84AF98] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md shadow-[#0B6E4F]/20 transition-all whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F]"
-              aria-label="സംസാരിക്കൂ — Tap to Talk to KUTTAPPI hands-free"
-            >
-              {isBusy ? (
-                <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Mic className="w-5 h-5" aria-hidden="true" />
+          <div className="flex flex-col items-stretch sm:flex-row sm:items-end gap-2 w-full">
+            <div className="w-full sm:flex-1 min-w-0 flex items-end bg-[#F7F5EE] border border-[#E2DFD3] focus-within:border-[#0B6E4F] focus-within:bg-white rounded-2xl pl-1.5 pr-1 py-1 transition-colors">
+              {onToggleLocation && (
+                <button
+                  type="button"
+                  onClick={onToggleLocation}
+                  disabled={isLocating}
+                  className={`h-10 w-9 sm:h-11 sm:w-10 rounded-xl inline-flex items-center justify-center transition-colors shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F] ${
+                    hasLocation
+                      ? 'text-[#0B6E4F] bg-[#E8F5ED] hover:bg-[#D9EFE2]'
+                      : 'text-[#657970] hover:text-[#0B6E4F] hover:bg-[#ECEAE0]'
+                  }`}
+                  aria-label={
+                    hasLocation
+                      ? 'Live location active — tap to turn off'
+                      : 'Share live location for weather and nearby services'
+                  }
+                  title={
+                    hasLocation
+                      ? 'Live location active (tap to clear)'
+                      : 'Share live location for nearby places & weather'
+                  }
+                >
+                  {isLocating ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <MapPin className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
               )}
-              <span>സംസാരിക്കൂ</span>
-            </button>
 
-            <div className="flex-1 min-w-0 flex items-end bg-[#F7F5EE] border border-[#E2DFD3] focus-within:border-[#0B6E4F] focus-within:bg-white rounded-2xl pl-3.5 pr-1.5 py-1 transition-colors">
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -265,14 +286,16 @@ export function VoiceComposer({
                 disabled={isBusy}
                 placeholder={busyLabel ?? 'കുട്ടാപ്പിയോട് ചോദിക്കൂ...'}
                 aria-label="Type a message for KUTTAPPI AI"
-                className="flex-1 min-w-0 bg-transparent text-base text-[#0A2A22] placeholder:text-[#657970] py-2 resize-none focus:outline-none max-h-[108px] leading-snug"
+                className={`flex-1 min-w-0 w-full bg-transparent text-base text-[#0A2A22] placeholder:text-[#657970] placeholder:whitespace-nowrap placeholder:truncate py-2 px-2 resize-none focus:outline-none max-h-[108px] leading-snug ${
+                  text ? '' : 'whitespace-nowrap overflow-hidden'
+                }`}
               />
 
               <button
                 type="button"
                 onClick={handleSubmitText}
                 disabled={isBusy || !hasText}
-                className={`h-11 w-11 rounded-xl inline-flex items-center justify-center transition-all shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F] ${
+                className={`h-10 w-10 sm:h-11 sm:w-11 rounded-xl inline-flex items-center justify-center transition-all shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F] ${
                   hasText && !isBusy
                     ? 'bg-[#0B6E4F] hover:bg-[#09593F] active:scale-[0.96] text-white'
                     : 'text-[#8FA398] cursor-not-allowed'
@@ -282,6 +305,21 @@ export function VoiceComposer({
                 <ArrowUp className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={onStartHandsFree}
+              disabled={isBusy}
+              className="self-center sm:self-auto w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-r from-[#15803D] to-[#0B6E4F] hover:from-[#166534] hover:to-[#085A40] active:scale-[0.97] disabled:from-[#95BBA6] disabled:to-[#84AF98] text-white inline-flex items-center justify-center shadow-md shadow-[#0B6E4F]/20 transition-all shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B6E4F]"
+              aria-label="സംസാരിക്കൂ — Tap to Talk to KUTTAPPI hands-free"
+              title="സംസാരിക്കൂ"
+            >
+              {isBusy ? (
+                <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Mic className="w-5 h-5" aria-hidden="true" />
+              )}
+            </button>
           </div>
         )}
       </div>

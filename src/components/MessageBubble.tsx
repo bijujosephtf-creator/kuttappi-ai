@@ -1,5 +1,17 @@
 import { useState } from 'react';
-import { Check, Copy, Loader2, Square, Volume2 } from 'lucide-react';
+import {
+  Check,
+  CloudRain,
+  Copy,
+  Droplets,
+  ExternalLink,
+  Loader2,
+  MapPin,
+  Navigation,
+  Square,
+  Volume2,
+  Wind,
+} from 'lucide-react';
 import type { ChatMessage } from '../types';
 import { KuttappiAvatar } from './KuttappiAvatar';
 
@@ -10,6 +22,7 @@ interface MessageBubbleProps {
   needsTapToPlay: boolean;
   onPlayAudio: (message: ChatMessage) => void;
   onStopAudio: () => void;
+  onEnableLocation?: (retryPrompt?: string) => void;
 }
 
 export function MessageBubble({
@@ -19,6 +32,7 @@ export function MessageBubble({
   needsTapToPlay,
   onPlayAudio,
   onStopAudio,
+  onEnableLocation,
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
 
@@ -55,6 +69,10 @@ export function MessageBubble({
     );
   }
 
+  const hasWeather = Boolean(message.weather && message.weather.temperatureC !== null);
+  const hasPlaces = Boolean(message.places && message.places.length > 0);
+  const hasSources = Boolean(message.sources && message.sources.length > 0);
+
   return (
     <div className="flex items-start gap-2.5 sm:gap-3">
       <KuttappiAvatar size="sm" isSpeaking={isSpeaking} className="mt-0.5" />
@@ -67,6 +85,100 @@ export function MessageBubble({
           }`}
         >
           <p className="whitespace-pre-wrap break-words">{message.text}</p>
+
+          {!message.isError && hasWeather && message.weather && (
+            <div className="mt-3 rounded-xl border border-[#C6E0CE] bg-gradient-to-r from-[#EFF8F2] to-[#FDFBF3] px-3.5 py-2.5 text-xs text-[#123A2D]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-2 min-w-0">
+                  <CloudRain className="w-4 h-4 text-[#0B6E4F] shrink-0" aria-hidden="true" />
+                  <span className="font-bold truncate">{message.weather.locationLabel}</span>
+                </div>
+                <span className="text-base font-extrabold text-[#0B6E4F] tabular-nums">
+                  {Math.round(message.weather.temperatureC!)}°C
+                </span>
+              </div>
+              <p className="mt-1 font-medium text-[#2E5447]">
+                {message.weather.conditionMl} · {message.weather.conditionEn}
+              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#45685C] tabular-nums">
+                {message.weather.rainProbabilityPercent !== null && (
+                  <span>മഴ സാധ്യത: {message.weather.rainProbabilityPercent}%</span>
+                )}
+                {message.weather.humidityPercent !== null && (
+                  <span className="inline-flex items-center gap-1">
+                    <Droplets className="w-3 h-3 text-[#0B6E4F]" aria-hidden="true" />
+                    {message.weather.humidityPercent}%
+                  </span>
+                )}
+                {message.weather.windSpeedKmh !== null && (
+                  <span className="inline-flex items-center gap-1">
+                    <Wind className="w-3 h-3 text-[#0B6E4F]" aria-hidden="true" />
+                    {Math.round(message.weather.windSpeedKmh)} km/h
+                  </span>
+                )}
+                {message.weather.todayMaxC !== null && message.weather.todayMinC !== null && (
+                  <span>
+                    {Math.round(message.weather.todayMinC)}°–{Math.round(message.weather.todayMaxC)}°C
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {!message.isError && hasPlaces && message.places && (
+            <div className="mt-3 pt-2.5 border-t border-[#F0EDE3]">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-[#526960] mb-1.5 inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-[#0B6E4F]" aria-hidden="true" />
+                <span>
+                  {message.places.some((p) => /maps\.google\.|google\.com\/maps|goo\.gl\/maps/i.test(p.url))
+                    ? 'Google Maps · Directions'
+                    : 'Nearby Places · OpenStreetMap'}
+                </span>
+              </p>
+              <div className="flex flex-col gap-1.5">
+                {message.places.map((place, idx) => (
+                  <a
+                    key={`${place.url}-${idx}`}
+                    href={place.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F4F9F5] hover:bg-[#E7F4EB] border border-[#CFE4D6] text-xs font-semibold text-[#0B543C] flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="truncate">{place.name}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0 text-[#0B6E4F]" aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!message.isError && hasSources && message.sources && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {message.sources.map((src, idx) => (
+                <a
+                  key={`${src.url}-${idx}`}
+                  href={src.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="max-w-full px-2.5 py-1 rounded-lg bg-[#F7F5EE] hover:bg-[#ECE8DB] border border-[#E5E1D3] text-[11px] font-medium text-[#3D574E] inline-flex items-center gap-1 transition-colors"
+                >
+                  <span className="truncate max-w-[180px]">{src.title}</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          )}
+
+          {!message.isError && message.needsLocationPermission && onEnableLocation && (
+            <button
+              type="button"
+              onClick={() => onEnableLocation(message.retryPrompt)}
+              className="mt-3 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0B6E4F] hover:bg-[#09593F] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center gap-2 transition-all"
+            >
+              <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>ലൊക്കേഷൻ അനുവദിക്കൂ · Share Location</span>
+            </button>
+          )}
 
           {!message.isError && (
             <div className="mt-3 pt-2.5 border-t border-[#F0EDE3] flex items-center justify-between gap-2">

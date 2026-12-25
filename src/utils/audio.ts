@@ -124,23 +124,37 @@ export function detectLanguageFromText(text: string): {
   detectedLanguage: string;
   languageCode: string;
 } {
-  if (/[\u0D00-\u0D7F]/.test(text)) {
+  const sample = text.trim();
+  if (!sample) {
     return { detectedLanguage: 'Malayalam', languageCode: 'ml-IN' };
   }
-  if (/[\u0900-\u097F]/.test(text)) {
+  if (/[\u0D00-\u0D7F]/.test(sample)) {
+    return { detectedLanguage: 'Malayalam', languageCode: 'ml-IN' };
+  }
+  if (/[\u0900-\u097F]/.test(sample)) {
     return { detectedLanguage: 'Hindi', languageCode: 'hi-IN' };
   }
-  if (/[\u0B80-\u0BFF]/.test(text)) {
+  if (/[\u0B80-\u0BFF]/.test(sample)) {
     return { detectedLanguage: 'Tamil', languageCode: 'ta-IN' };
   }
-  if (/[\u0C80-\u0CFF]/.test(text)) {
+  if (/[\u0C80-\u0CFF]/.test(sample)) {
     return { detectedLanguage: 'Kannada', languageCode: 'kn-IN' };
   }
-  if (/[\u0C00-\u0C7F]/.test(text)) {
+  if (/[\u0C00-\u0C7F]/.test(sample)) {
     return { detectedLanguage: 'Telugu', languageCode: 'te-IN' };
   }
-  if (/[\u0600-\u06FF]/.test(text)) {
+  if (/[\u0600-\u06FF]/.test(sample)) {
     return { detectedLanguage: 'Arabic', languageCode: 'ar-SA' };
+  }
+  if (
+    /\b(ente|enikku|ningal|njan|evide|enthokke|entha|aano|undo|cheyyam|parayamo|parayu|sukhamano|kuttappi|innu|ippo|ivide|mazha|kalavastha|ashupathri|kada|veetil|nanri|nandi|tharam|povan|namaskaram|ethra|choodu|vandi|sthalam)\b/i.test(
+      sample
+    )
+  ) {
+    return { detectedLanguage: 'Manglish', languageCode: 'ml-IN' };
+  }
+  if (/^(hi|hello|hey|hai|ok|help|start|menu|test|[\d\s!?.,]+)$/i.test(sample)) {
+    return { detectedLanguage: 'Malayalam', languageCode: 'ml-IN' };
   }
   return { detectedLanguage: 'English', languageCode: 'en-IN' };
 }

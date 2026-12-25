@@ -31,6 +31,7 @@ import type {
   HandsFreeEngine,
   HandsFreeStatus,
   KuttappiVoiceName,
+  LiveCoords,
   TranscribeApiResponse,
   TtsApiResponse,
   VoiceEngine,
@@ -50,7 +51,7 @@ import {
   speakWithDeviceSynthesis,
   stopDeviceSynthesis,
 } from './utils/audio';
-import { useLiveVoiceAssistant } from './hooks/useLiveVoiceAssistant';
+import { useLiveVoiceAssistant, type LiveVoiceMetadata } from './hooks/useLiveVoiceAssistant';
 import { useVoiceRecorder } from './hooks/useVoiceRecorder';
 import { useAuth } from './contexts/AuthContext';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -119,6 +120,30 @@ function formatRemainingDuration(totalSeconds: number): string {
   return `${mins}m ${String(secs).padStart(2, '0')}s`;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        'ക്ഷമിക്കണം, മറുപടി ലഭിക്കാൻ സമയം കൂടുതലെടുക്കുന്നു. ദയവായി വീണ്ടും ശ്രമിക്കൂ. · Request timed out. Please try again.'
+      );
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export default function App() {
   const {
     firebaseUser,
@@ -132,6 +157,9 @@ export default function App() {
 
   const [activeView, setActiveView] = useState<AppView>('voice');
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [userLocation, setUserLocation] = useState<LiveCoords | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const userLocationRef = useRef<LiveCoords | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busyStage, setBusyStage] = useState<BusyStage>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -170,6 +198,43 @@ export default function App() {
   // Keep latest recorder callbacks in refs for post-playback auto-resume and limit cutoff
   const resumeVadRef = useRef<() => void>(() => {});
   const cancelRecorderRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    userLocationRef.current = userLocation;
+  }, [userLocation]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation || !navigator.permissions?.query) {
+      return;
+    }
+    let cancelled = false;
+    navigator.permissions
+      .query({ name: 'geolocation' })
+      .then((status) => {
+        if (cancelled || status.state !== 'granted') return;
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (cancelled) return;
+            const coords: LiveCoords = {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+            };
+            userLocationRef.current = coords;
+            setUserLocation(coords);
+          },
+          () => {
+            // Silently ignore passive geolocation errors
+          },
+          { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+        );
+      })
+      .catch(() => {
+        // Ignore Permissions API errors in older browsers
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const audio = new Audio();
@@ -386,17 +451,21 @@ export default function App() {
         setLoadingAudioMessageId(message.id);
         try {
           const headers = await buildApiHeaders();
-          const response = await fetch('/api/tts', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers,
-            body: JSON.stringify({
-              text: textToSpeak,
-              languageCode,
-              voiceName: activeVoice,
-              voiceGender,
-            }),
-          });
+          const response = await fetchWithTimeout(
+            '/api/tts',
+            {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers,
+              body: JSON.stringify({
+                text: textToSpeak,
+                languageCode,
+                voiceName: activeVoice,
+                voiceGender,
+              }),
+            },
+            20000
+          );
 
           if (!response.ok) {
             const errData = (await response.json().catch(() => ({}))) as {
@@ -491,7 +560,12 @@ export default function App() {
   );
 
   const sendMessageToKuttappi = useCallback(
-    async (userText: string, source: 'voice' | 'text', resumeVadAfter = false) => {
+    async (
+      userText: string,
+      source: 'voice' | 'text',
+      resumeVadAfter = false,
+      overrideLocation?: LiveCoords | null
+    ) => {
       const trimmed = userText.trim();
       if (!trimmed) return;
 
@@ -519,17 +593,24 @@ export default function App() {
       setMessages((prev) => [...prev, userMessage]);
       setBusyStage('thinking');
 
+      const activeCoords = overrideLocation !== undefined ? overrideLocation : userLocationRef.current;
+
       try {
         const headers = await buildApiHeaders();
-        const response = await fetch('/api/chat', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers,
-          body: JSON.stringify({
-            message: trimmed,
-            history: historyPayload,
-          }),
-        });
+        const response = await fetchWithTimeout(
+          '/api/chat',
+          {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers,
+            body: JSON.stringify({
+              message: trimmed,
+              history: historyPayload,
+              ...(activeCoords ? { location: activeCoords } : {}),
+            }),
+          },
+          42000
+        );
 
         const data = (await response.json().catch(() => ({}))) as Partial<ChatApiResponse> & {
           error?: string;
@@ -537,8 +618,25 @@ export default function App() {
           usage?: DailyUsageStatus;
         };
 
-        if (response.status === 429 || data.code === 'DAILY_LIMIT_REACHED') {
-          handleLimitReached(data.error, data.usage);
+        const isDailyLimitError =
+          data.code === 'DAILY_LIMIT_REACHED' || Boolean(data.usage?.isLimitReached);
+
+        if (isDailyLimitError) {
+          const limitMsg =
+            data.error ||
+            data.usage?.limitMessage ||
+            FREE_DAILY_LIMIT_MALAYALAM_MESSAGE;
+          handleLimitReached(limitMsg, data.usage);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `limit-${Date.now()}`,
+              role: 'assistant',
+              text: limitMsg,
+              timestamp: formatTime(),
+              isError: true,
+            },
+          ]);
           return;
         }
 
@@ -546,8 +644,32 @@ export default function App() {
           applyUsageSnapshot(data.usage);
         }
 
-        if (!response.ok || !data.reply) {
-          throw new Error(data.error || 'KUTTAPPI could not reply right now. Please try again.');
+        if (response.status === 429) {
+          throw new Error(
+            data.error ||
+              'ക്ഷമിക്കണം, ഇപ്പോൾ API പരിധി (ക്വാട്ട) കഴിഞ്ഞിരിക്കുകയാണ് അല്ലെങ്കിൽ തിരക്കാണ്. അല്പം കഴിഞ്ഞ് വീണ്ടും ചോദിക്കൂ.'
+          );
+        }
+
+        if (response.status === 503) {
+          throw new Error(
+            data.error ||
+              'ക്ഷമിക്കണം, ഇപ്പോൾ സെർവറിൽ തിരക്ക് കൂടുതലാണ്. അല്പം കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കൂ.'
+          );
+        }
+
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(
+            data.error ||
+              'ക്ഷമിക്കണം, സേവനത്തിന്റെ API കീയിൽ തകരാറുണ്ട്. ദയവായി പിന്നീട് വീണ്ടും ശ്രമിക്കൂ.'
+          );
+        }
+
+        if (!response.ok || !data.reply || !data.reply.trim()) {
+          throw new Error(
+            data.error ||
+              'ക്ഷമിക്കണം, കുട്ടാപ്പിക്ക് ഇപ്പോൾ മറുപടി നൽകാൻ കഴിഞ്ഞില്ല. ദയവായി വീണ്ടും ചോദിക്കൂ.'
+          );
         }
 
         const assistantMessage: ChatMessage = {
@@ -558,6 +680,11 @@ export default function App() {
           detectedLanguage: data.detectedLanguage || 'Malayalam',
           languageCode: data.languageCode || 'ml-IN',
           timestamp: formatTime(),
+          places: data.places,
+          sources: data.sources,
+          weather: data.weather ?? null,
+          needsLocationPermission: Boolean(data.needsLocationPermission),
+          retryPrompt: data.needsLocationPermission ? trimmed : undefined,
         };
 
         setMessages((prev) => [...prev, assistantMessage]);
@@ -569,10 +696,16 @@ export default function App() {
           maybeResumeVadListening();
         }
       } catch (err) {
-        const errorText =
-          err instanceof Error
-            ? err.message
-            : 'Could not reach KUTTAPPI right now. Please check your internet connection.';
+        const rawErrMsg = err instanceof Error ? err.message : '';
+        const isAbortOrTimeout =
+          (err instanceof Error && err.name === 'AbortError') ||
+          /aborted|timeout|timed out/i.test(rawErrMsg);
+        const hasMalayalam = /[\u0D00-\u0D7F]/.test(rawErrMsg);
+        const errorText = isAbortOrTimeout
+          ? 'ക്ഷമിക്കണം, മറുപടി ലഭിക്കാൻ സമയമെടുത്തു. ദയവായി വീണ്ടും ചോദിക്കൂ.'
+          : hasMalayalam
+          ? rawErrMsg
+          : 'ക്ഷമിക്കണം, ഇപ്പോൾ കുട്ടാപ്പിയിൽ നിന്ന് മറുപടി ലഭിച്ചില്ല. ദയവായി അല്പം കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കൂ.';
         setBusyStage(null);
         setMessages((prev) => [
           ...prev,
@@ -602,6 +735,50 @@ export default function App() {
     ]
   );
 
+  const requestUserLocation = useCallback(
+    (retryPrompt?: string) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        setErrorBanner(
+          'ഈ ബ്രൗസറിൽ ലൊക്കേഷൻ ലഭ്യമല്ല. നിങ്ങളുടെ സ്ഥലം അല്ലെങ്കിൽ ജില്ല ടൈപ്പ് ചെയ്ത് ചോദിക്കൂ. · Location is unavailable in this browser; please mention your Kerala town or district.'
+        );
+        return;
+      }
+      setIsLocating(true);
+      setErrorBanner(null);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords: LiveCoords = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          };
+          userLocationRef.current = coords;
+          setUserLocation(coords);
+          setIsLocating(false);
+          if (retryPrompt && retryPrompt.trim()) {
+            void sendMessageToKuttappi(retryPrompt, 'text', false, coords);
+          }
+        },
+        () => {
+          setIsLocating(false);
+          setErrorBanner(
+            'ലൊക്കേഷൻ അനുമതി ലഭിച്ചില്ല. അടുത്തുള്ള സേവനങ്ങൾ അറിയാൻ ലൊക്കേഷൻ അനുവദിക്കൂ അല്ലെങ്കിൽ സ്ഥലത്തിന്റെ പേര് ചോദിക്കൂ. · Location permission was denied. Allow location or mention your town/district.'
+          );
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 180000 }
+      );
+    },
+    [sendMessageToKuttappi]
+  );
+
+  const handleToggleLocation = useCallback(() => {
+    if (userLocationRef.current) {
+      userLocationRef.current = null;
+      setUserLocation(null);
+      return;
+    }
+    requestUserLocation();
+  }, [requestUserLocation]);
+
   const handleSendAudio = useCallback(
     async (blob: Blob, mimeType: string) => {
       if (dailyUsage?.isLimitReached) {
@@ -617,12 +794,16 @@ export default function App() {
       try {
         const audioBase64 = await blobToBase64(blob);
         const headers = await buildApiHeaders();
-        const response = await fetch('/api/transcribe', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers,
-          body: JSON.stringify({ audioBase64, mimeType }),
-        });
+        const response = await fetchWithTimeout(
+          '/api/transcribe',
+          {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers,
+            body: JSON.stringify({ audioBase64, mimeType }),
+          },
+          35000
+        );
 
         const data = (await response.json().catch(() => ({}))) as Partial<TranscribeApiResponse> & {
           error?: string;
@@ -781,6 +962,59 @@ export default function App() {
     }
   }, []);
 
+  const handleLiveMetadata = useCallback((meta: LiveVoiceMetadata) => {
+    const mergeMeta = (msg: ChatMessage): ChatMessage => {
+      const existingPlaces = msg.places || [];
+      const seenPlaces = new Set(existingPlaces.map((p) => p.url));
+      const mergedPlaces = [...existingPlaces];
+      for (const p of meta.places || []) {
+        if (!seenPlaces.has(p.url)) {
+          seenPlaces.add(p.url);
+          mergedPlaces.push(p);
+        }
+      }
+
+      const existingSources = msg.sources || [];
+      const seenSources = new Set(existingSources.map((s) => s.url));
+      const mergedSources = [...existingSources];
+      for (const s of meta.sources || []) {
+        if (!seenSources.has(s.url)) {
+          seenSources.add(s.url);
+          mergedSources.push(s);
+        }
+      }
+
+      return {
+        ...msg,
+        weather: meta.weather ?? msg.weather ?? null,
+        places: mergedPlaces.length > 0 ? mergedPlaces : msg.places,
+        sources: mergedSources.length > 0 ? mergedSources : msg.sources,
+        needsLocationPermission:
+          meta.needsLocationPermission ?? msg.needsLocationPermission,
+      };
+    };
+
+    setMessages((prev) => {
+      if (liveAssistantMsgIdRef.current) {
+        const targetId = liveAssistantMsgIdRef.current;
+        return prev.map((msg) => (msg.id === targetId ? mergeMeta(msg) : msg));
+      }
+      // Create a live assistant bubble early if metadata arrives before transcript chunks
+      const newId = `live-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      liveAssistantMsgIdRef.current = newId;
+      const baseMsg: ChatMessage = {
+        id: newId,
+        role: 'assistant',
+        text: '',
+        spokenText: '',
+        detectedLanguage: 'Malayalam',
+        languageCode: 'ml-IN',
+        timestamp: formatTime(),
+      };
+      return [...prev, mergeMeta(baseMsg)];
+    });
+  }, []);
+
   const handleLiveTurnComplete = useCallback(() => {
     liveUserMsgIdRef.current = null;
     liveAssistantMsgIdRef.current = null;
@@ -809,9 +1043,11 @@ export default function App() {
   // Real-Time Gemini Live API hands-free assistant
   const liveAssistant = useLiveVoiceAssistant({
     voiceName,
+    location: userLocation,
     getAuthToken,
     onUserTranscriptChunk: handleLiveUserTranscript,
     onAssistantTranscriptChunk: handleLiveAssistantTranscript,
+    onMetadata: handleLiveMetadata,
     onTurnComplete: handleLiveTurnComplete,
     onUsageUpdate: applyUsageSnapshot,
     onLimitReached: handleLimitReached,
@@ -1924,6 +2160,7 @@ export default function App() {
                         void playMessageAudio(msg);
                       }}
                       onStopAudio={stopPlayback}
+                      onEnableLocation={(retryPrompt) => requestUserLocation(retryPrompt)}
                     />
                   ))}
 
@@ -1960,11 +2197,14 @@ export default function App() {
               audioLevel={activeAudioLevel}
               isLimitReached={isDailyLimitReached}
               monthlyPriceInr={monetizationConfig.monthlyPriceInr}
+              hasLocation={Boolean(userLocation)}
+              isLocating={isLocating}
               onStartHandsFree={startHandsFree}
               onToggleMute={toggleHandsFreeMute}
               onStopHandsFree={stopHandsFree}
               onSendText={(txt) => void sendMessageToKuttappi(txt, 'text', false)}
               onUserInteraction={unlockMobileAudio}
+              onToggleLocation={handleToggleLocation}
               onOpenPremium={() => setActiveView('premium')}
             />
           </main>

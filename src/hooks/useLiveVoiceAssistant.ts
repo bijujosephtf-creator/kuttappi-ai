@@ -1,16 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { HandsFreeStatus, KuttappiVoiceName } from '../types';
+import type {
+  HandsFreeStatus,
+  KuttappiVoiceName,
+  LiveCoords,
+  LiveWeatherSnapshot,
+  PlaceCitation,
+  WebSourceCitation,
+} from '../types';
 import {
   FREE_DAILY_LIMIT_MALAYALAM_MESSAGE,
   type DailyUsageStatus,
 } from '../types/monetization';
 import { downsampleTo16kPcmBase64, pcm24kBase64ToFloat32 } from '../utils/audio';
 
+export interface LiveVoiceMetadata {
+  weather?: LiveWeatherSnapshot | null;
+  places?: PlaceCitation[];
+  sources?: WebSourceCitation[];
+  needsLocationPermission?: boolean;
+}
+
 interface UseLiveVoiceAssistantOptions {
   voiceName: KuttappiVoiceName;
+  location?: LiveCoords | null;
   getAuthToken?: () => Promise<string | null>;
   onUserTranscriptChunk: (text: string, finished: boolean) => void;
   onAssistantTranscriptChunk: (text: string, finished: boolean) => void;
+  onMetadata?: (meta: LiveVoiceMetadata) => void;
   onTurnComplete: () => void;
   onUsageUpdate?: (usage: DailyUsageStatus) => void;
   onLimitReached?: (message: string, usage?: DailyUsageStatus) => void;
@@ -21,9 +37,11 @@ interface UseLiveVoiceAssistantOptions {
 
 export function useLiveVoiceAssistant({
   voiceName,
+  location,
   getAuthToken,
   onUserTranscriptChunk,
   onAssistantTranscriptChunk,
+  onMetadata,
   onTurnComplete,
   onUsageUpdate,
   onLimitReached,
@@ -53,12 +71,15 @@ export function useLiveVoiceAssistant({
   // Local client-side VAD markers solely to give instant "Processing" feedback during brief pauses
   const userSpokeRecentlyRef = useRef(false);
   const silenceFramesRef = useRef(0);
+  const processingTimeoutRef = useRef<number | null>(null);
 
   // Keep latest callbacks in refs to avoid stale closures inside onaudioprocess / ws.onmessage
   const callbacksRef = useRef({
+    location,
     getAuthToken,
     onUserTranscriptChunk,
     onAssistantTranscriptChunk,
+    onMetadata,
     onTurnComplete,
     onUsageUpdate,
     onLimitReached,
@@ -67,9 +88,11 @@ export function useLiveVoiceAssistant({
     onBeforeStart,
   });
   callbacksRef.current = {
+    location,
     getAuthToken,
     onUserTranscriptChunk,
     onAssistantTranscriptChunk,
+    onMetadata,
     onTurnComplete,
     onUsageUpdate,
     onLimitReached,
@@ -79,8 +102,22 @@ export function useLiveVoiceAssistant({
   };
 
   const updateStatus = useCallback((next: HandsFreeStatus) => {
+    if (processingTimeoutRef.current !== null) {
+      window.clearTimeout(processingTimeoutRef.current);
+      processingTimeoutRef.current = null;
+    }
     statusRef.current = next;
     setStatus(next);
+    if (next === 'processing') {
+      // Safety net so live voice never gets stuck on Processing if a turn stalls
+      processingTimeoutRef.current = window.setTimeout(() => {
+        processingTimeoutRef.current = null;
+        if (statusRef.current === 'processing') {
+          statusRef.current = isMutedRef.current ? 'muted' : 'listening';
+          setStatus(statusRef.current);
+        }
+      }, 14000);
+    }
   }, []);
 
   const stopScheduledPlayback = useCallback(() => {
@@ -315,9 +352,15 @@ export function useLiveVoiceAssistant({
     } catch {
       // Fall back to device-cookie / IP tracking if ID token is unavailable
     }
+    const currentLocation = callbacksRef.current.location;
+    const locationParam = currentLocation
+      ? `&lat=${encodeURIComponent(currentLocation.lat.toFixed(5))}&lng=${encodeURIComponent(
+          currentLocation.lng.toFixed(5)
+        )}`
+      : '';
     const wsUrl = `${protocol}//${window.location.host}/api/live?voice=${encodeURIComponent(
       targetVoice
-    )}${tokenParam}`;
+    )}${locationParam}${tokenParam}`;
 
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
@@ -330,6 +373,12 @@ export function useLiveVoiceAssistant({
     }, 9000);
 
     ws.onopen = () => {
+      if (inputCtx.state === 'suspended') {
+        inputCtx.resume().catch(() => {});
+      }
+      if (outputCtx.state === 'suspended') {
+        outputCtx.resume().catch(() => {});
+      }
       const source = inputCtx.createMediaStreamSource(stream);
       const processor = inputCtx.createScriptProcessor(4096, 1, 1);
       // Zero-gain node keeps ScriptProcessor ticking on Android Chrome without echoing mic to speaker
@@ -393,6 +442,10 @@ export function useLiveVoiceAssistant({
         finished?: boolean;
         message?: string;
         usage?: DailyUsageStatus;
+        weather?: LiveWeatherSnapshot | null;
+        places?: PlaceCitation[];
+        sources?: WebSourceCitation[];
+        needsLocationPermission?: boolean;
       };
       try {
         msg = JSON.parse(String(event.data));
@@ -425,6 +478,16 @@ export function useLiveVoiceAssistant({
           callbacksRef.current.onUsageUpdate?.(msg.usage);
         }
         updateStatus(isMutedRef.current ? 'muted' : 'listening');
+        return;
+      }
+
+      if (msg.type === 'liveMetadata') {
+        callbacksRef.current.onMetadata?.({
+          weather: msg.weather,
+          places: msg.places,
+          sources: msg.sources,
+          needsLocationPermission: msg.needsLocationPermission,
+        });
         return;
       }
 
